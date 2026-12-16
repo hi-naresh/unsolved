@@ -1,9 +1,14 @@
 // Command server runs the HTTP server and the River workers in one process.
+//
+// With -migrate it first applies pending migrations ("goose up"). Koyeb has
+// no release command, so the Koyeb service passes -migrate as its args; Fly
+// keeps running "migrate up" as its release_command.
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
@@ -31,18 +36,26 @@ const (
 )
 
 func main() {
+	migrateFirst := flag.Bool("migrate", false, "apply pending migrations before starting")
+	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(log)
-	if err := run(log); err != nil {
+	if err := run(log, *migrateFirst); err != nil {
 		log.Error("server exited", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger) error {
+func run(log *slog.Logger, migrateFirst bool) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
+	}
+	if migrateFirst {
+		if err := store.Migrate(context.Background(), cfg.DatabaseURL, "up"); err != nil {
+			return err
+		}
+		log.Info("migrations applied")
 	}
 	if cfg.SentryDSN != "" {
 		if err := sentry.Init(sentry.ClientOptions{Dsn: cfg.SentryDSN}); err != nil {
