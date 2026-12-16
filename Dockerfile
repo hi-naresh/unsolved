@@ -19,4 +19,5 @@ COPY --from=build /out/ /app/
 COPY --from=build /src/static /app/static
 EXPOSE 8080 9091
 USER nonroot
-ENTRYPOINT ["/app/server"]
+# CMD, not ENTRYPOINT: Fly runs release_command ("/app/migrate up") in place of CMD.
+CMD ["/app/server"]
